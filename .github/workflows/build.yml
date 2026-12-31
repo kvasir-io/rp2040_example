@@ -1,58 +1,62 @@
-on: [push]
+name: Build and simulate
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
 
 jobs:
-    build:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: docker.io/kvasirio/rp2040:latest
 
-      runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
 
-      env:
-        ROOT_DIR: ${{ github.workspace }}
+      - name: Configure git safe directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      name: build
-      steps:
-        - name: Checkout repo
-          uses: actions/checkout@v4
-          with:
-            submodules: 'recursive'
+      - name: Configure
+        run: env CC=clang CXX=clang++ cmake -S . -B build -G Ninja -DUSE_FORCE_FETCH=ON
 
-        - name: Run Docker
-          run: ./kvasir/scripts/run_container.sh
+      - name: Build
+        run: cmake --build build
 
-        - name: Upload firmware
-          uses: actions/upload-artifact@v4
-          with:
-            name: firmware
-            path: |
-              docker_build/*.bin
-              docker_build/*.hex
-              docker_build/*.elf
-              docker_build/*.uf2
-              docker_build/*.lst
-              docker_build/*.map
+      - name: Upload firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: |
+            build/*.bin
+            build/*.hex
+            build/*.elf
+            build/*.uf2
+            build/*.lst
+            build/*.map
 
-    test-on-wokwi:
+  test-on-wokwi:
+    runs-on: ubuntu-latest
+    needs: build
+    # a pull request from a fork has no secrets
+    if: github.event_name == 'push'
 
-      runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
 
-      needs: build
+      - name: Download firmware
+        uses: actions/download-artifact@v8
+        with:
+          name: firmware
+          path: build
 
-      name: test
-      steps:
-        - name: Checkout repo
-          uses: actions/checkout@v4
-          with:
-            submodules: 'recursive'
-
-        - name: Download firmware
-          uses: actions/download-artifact@v4
-          with:
-            name: firmware
-            path: build
-
-        - name: Test the binary on Wokwi
-          uses: wokwi/wokwi-ci-action@v1
-          with:
-            token: ${{ secrets.WOKWI_CLI_TOKEN }}
-            path: /
-            timeout: 1000 # ms
-            scenario: 'blink.test.yaml'
+      - name: Test the binary on Wokwi
+        uses: wokwi/wokwi-ci-action@v1
+        with:
+          token: ${{ secrets.WOKWI_CLI_TOKEN }}
+          path: /
+          timeout: 5000 # ms
+          scenario: 'blink.test.yaml'

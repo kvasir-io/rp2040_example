@@ -1,40 +1,44 @@
+// rp2040_example: toggles a LED and says so on the UART. The strings and the pin are what blink.test.yaml waits for in
+// the Wokwi simulator.
 #include "ApplicationConfig.hpp"
 //
 
-#include <cmake_git_version/version.hpp>
-#include <kvasir/Util/StaticVector.hpp>
+#include <kvasir/StartUp/StartUp.hpp>
+#include <kvasir/Util/Periodic.hpp>
+#include <span>
+#include <string_view>
 
-template<typename Buffer>
-static void print(Buffer& buffer, std::string_view s) {
-    buffer.resize(s.size());
-    std::transform(s.begin(), s.end(), buffer.begin(), [](auto x) {
-        return static_cast<std::byte>(x);
-    });
-    UC_LOG_D("{}", s.substr(0, s.size() - 1));
-    Uart::send_nocopy(buffer);
+namespace {
+constexpr std::string_view ledOn  = "LED on\n";
+constexpr std::string_view ledOff = "LED off\n";
+
+// The DMA reads `s` in place: only for strings that live as long as the program, like the two above.
+void print(std::string_view s) {
+    if(Uart::transferInProgress()) {
+        UC_LOG_W("UART busy, line dropped");
+        return;
+    }
+    Uart::sendNocopy(std::as_bytes(std::span{s.data(), s.size()}));
 }
+}   // namespace
 
 int main() {
-    UC_LOG_D("{}", CMakeGitVersion::FullVersion);
-    Kvasir::StaticVector<std::byte, 128> buffer;
-    auto                                 next = Clock::now();
-    bool                                 on   = false;
-    while(true) {
-        auto const now = Clock::now();
-        if(now > next) {
-            next += 250ms;
-            if(on) {
-                print(buffer, "LED off\n");
-                apply(clear(HW::Pin::led{}));
-            } else {
-                print(buffer, "LED on\n");
-                apply(set(HW::Pin::led{}));
-            }
-            on = !on;
-        }
+    Kvasir::Every<Clock> blink{std::chrono::milliseconds{250}};
+    bool                 on = false;
 
-        StackProtector::handler();
+    while(true) {
+        if(blink.due()) {
+            on = !on;
+            if(on) {
+                apply(set(HW::Pin::led{}));
+            } else {
+                apply(clear(HW::Pin::led{}));
+            }
+            print(on ? ledOn : ledOff);
+            UC_LOG_D("Led: {}", on);
+        }
+        Startup::run<Kvasir::Hook::MainLoop>();   // the stack protector and the boot guard
     }
 }
 
-KVASIR_START(Startup)
+template struct Kvasir::Startup::Start<Startup>;

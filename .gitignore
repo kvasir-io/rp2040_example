@@ -1,8 +1,9 @@
-*.kdev4
 build
 build_*
 docker_build
 compile_commands.json
 .clangd
-.vscode
 .cache
+.devcontainer/.env
+.devcontainer/jlink.conf
+.kvasir_sdk

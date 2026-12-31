@@ -2,30 +2,28 @@
 #include "HWConfig.hpp"
 ///
 
-#include <cmake_git_version/version.hpp>
-#include <kvasir/Util/FaultHandler.hpp>
-#include <kvasir/Util/StackProtector.hpp>
+#include <kvasir/Runtime/Standard.hpp>
+#include <kvasir/StartUp/StartUp.hpp>
 
-using Clock          = HW::SystickClock;
-using StackProtector = Kvasir::StackProtector<>;
-using FaultHandler   = Kvasir::Fault::Handler<HW::Fault_CleanUpAction>;
+using Clock = HW::SystickClock;
 
 struct DmaConfig {
     static constexpr auto numberOfChannels     = 1;
-    static constexpr auto callbackFunctionSize = 8;
+    static constexpr auto callbackFunctionSize = 4;
+    static constexpr auto isrPriority          = 3;
 };
 
 using Dma = Kvasir::DMA::DmaBase<DmaConfig>;
 
-using Uart
-  = Kvasir::UART::UartBehavior<HW::UartConfig, Dma, Dma::Channel::ch0, Dma::Priority::low, 512>;
+// transmits by DMA; received bytes wait in a queue of 256
+using Uart = Kvasir::UART::
+  UartBehavior<HW::UartConfig, Clock, Dma, Dma::Channel::ch0, Dma::Priority::low, 256>;
 
-using Startup = Kvasir::Startup::Startup<
-  HW::ClockSettings,
-  Clock,
-  HW::ComBackend,
-  FaultHandler,
-  StackProtector,
-  HW::PinConfig,
-  Dma,
-  Uart>;
+// Runtime::Standard: the fault handler, the stack protector, a boot-loop guard and the boot report
+using Startup = Kvasir::Startup::Startup<HW::ClockSettings,
+                                         Clock,
+                                         HW::ComBackend,
+                                         Kvasir::Runtime::Standard<Clock>,
+                                         HW::PinConfig,
+                                         Dma,
+                                         Uart>;
