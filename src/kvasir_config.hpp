@@ -9,12 +9,20 @@
 #include <chip/rp_common/WaitBounds.hpp>   // Register::CpuHzCeiling<Tag::User>: the loss policy's CPU ceiling
 // the chip variant: the chip headers (core/Systick.hpp, through SystickLogClock.hpp) read it
 #include <chip/rp_common/PinConfig.hpp>
+#include <chip/rp_common/XoscStartupConfig.hpp>
 
 // Kvasir::Chip::part: from the chip package (chip_rp2040, KVASIR_CHIP_RP2040)
 
 #include <kvasir/Log/SystickLogClock.hpp>
 #include <uc_log/LogClock.hpp>
 #include <uc_log/RttLog.hpp>
+
+// The default, XoscMeasured, checks the crystal with the chip's frequency counter, which Wokwi's RP2040 does not have: the
+// firmware would sit in that wait. XoscDelay gives the crystal a fixed start-up time instead.
+template<>
+struct Kvasir::Clocks::XoscStartupConfig<Kvasir::Tag::User> {
+    using type = Kvasir::Clocks::XoscDelay;
+};
 
 namespace uc_log {
 // 16 KB RTT rings; a dropped log line says so in the next one ("⚠ N log records lost"). MaskedRecord: the UART and DMA
